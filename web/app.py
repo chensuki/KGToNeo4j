@@ -10,7 +10,7 @@ import subprocess
 import sys
 import os
 from pathlib import Path
-from config import config
+from utils.config import config
 
 def check_dependencies():
     """检查依赖是否安装"""

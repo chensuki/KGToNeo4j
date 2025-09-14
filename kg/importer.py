@@ -14,7 +14,8 @@ import sys
 import argparse
 from typing import Dict, List, Any
 import logging
-from config import config
+from utils.config import config
+from .models import Entity, Relationship, Community, KnowledgeGraph
 
 # 配置日志
 logging.basicConfig(level=getattr(logging, config.LOG_LEVEL), format=config.LOG_FORMAT)
@@ -396,6 +397,7 @@ def main():
         print("2. 运行查询: MATCH (n) RETURN n LIMIT 25")
         print("3. 查看实体: MATCH (e:Entity) RETURN e LIMIT 10")
         print("4. 查看关系: MATCH (a)-[r:RELATES_TO]->(b) RETURN a, r, b LIMIT 10")
+        print("5. 查看所有关系: MATCH (n)-[r]->(m) RETURN n, r, m")
         
     except Exception as e:
         print(f"❌ 导入失败: {e}")

@@ -117,20 +117,23 @@ docker run -p 8501:8501 kg-visualizer
 ### 1. 数据导入
 
 ```bash
-# 检查配置
-python check_config.py
+# 使用主入口（推荐）
+python main.py import
 
-# 导入数据到Neo4j（全量重建模式，需要确认）
-python neo4j_importer.py
+# 检查配置
+python main.py check
 
 # 强制全量重建，跳过确认提示
-python neo4j_importer.py --force
+python main.py import --force
 
 # 强制增量更新模式
-python neo4j_importer.py --incremental
+python main.py import --incremental
 
 # 不清空数据库，强制增量更新
-python neo4j_importer.py --no-clear
+python main.py import --no-clear
+
+# 或者直接使用模块
+python -m kg.importer
 ```
 
 **导入模式说明**：
@@ -155,11 +158,14 @@ python neo4j_importer.py --no-clear
 ### 2. 启动可视化界面
 
 ```bash
-# 启动Streamlit应用
-streamlit run app.py
+# 使用主入口（推荐）
+python main.py web
 
-# 或直接启动可视化器
-streamlit run neo4j_visualizer.py
+# 或使用专门的Web启动脚本
+python scripts/start_web.py
+
+# 或直接使用Streamlit
+streamlit run web/app.py
 ```
 
 访问 http://localhost:8501 查看可视化界面。
@@ -231,18 +237,36 @@ python config_manager.py help
 
 ```
 KGToNeo4j/
-├── neo4j_importer.py      # 数据导入脚本
-├── neo4j_visualizer.py    # 可视化脚本
-├── app.py                 # Web应用入口
-├── config.py              # 配置文件
-├── config_manager.py      # 配置管理工具
-├── check_config.py        # 配置检查脚本
-├── requirements.txt       # Python依赖
-├── env.example           # 环境变量配置示例
-├── Dockerfile            # Docker配置
-├── docker-compose.yml    # Docker Compose配置
-├── start.bat            # Windows快速启动脚本
-└── README.md             # 使用说明
+├── kg/                          # 核心知识图谱包
+│   ├── __init__.py
+│   ├── importer.py              # 数据导入模块
+│   ├── visualizer.py            # 可视化模块
+│   └── models.py                # 数据模型定义
+├── utils/                       # 工具包
+│   ├── __init__.py
+│   ├── config.py                # 配置管理
+│   ├── config_manager.py        # 配置管理工具
+│   └── check_config.py          # 配置检查
+├── web/                         # Web应用包
+│   ├── __init__.py
+│   └── app.py                   # Streamlit应用
+├── scripts/                     # 脚本目录
+│   ├── __init__.py
+│   └── start.py                 # 启动脚本
+├── data/                        # 数据目录
+│   └── .gitkeep
+├── tests/                       # 测试目录
+│   └── __init__.py
+├── docs/                        # 文档目录
+│   └── README.md
+├── docker/                      # Docker相关文件
+│   ├── Dockerfile
+│   └── docker-compose.yml
+├── main.py                      # 主入口文件
+├── requirements.txt             # Python依赖
+├── env.example                 # 环境变量配置示例
+├── start.bat                   # Windows快速启动脚本
+└── README.md                   # 使用说明
 ```
 
 ## 🐛 故障排除

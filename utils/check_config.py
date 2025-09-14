@@ -11,7 +11,7 @@ import pandas as pd
 from pathlib import Path
 from neo4j import GraphDatabase
 import logging
-from config import config
+from .config import config
 
 # 配置日志
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')

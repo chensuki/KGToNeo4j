@@ -9,7 +9,7 @@ import os
 import sys
 import json
 from pathlib import Path
-from config import config
+from .config import config
 
 def show_config():
     """显示当前配置"""

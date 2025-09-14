@@ -22,9 +22,8 @@ call .venv\Scripts\activate.bat
 echo 安装依赖...
 pip install -r requirements.txt
 
-echo 启动Web应用...
-echo 请在浏览器中访问: http://localhost:8501
-streamlit run app.py
+echo 启动系统...
+python main.py
 
 pause
 

@@ -15,7 +15,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 from typing import Dict, List, Any, Tuple
 import json
-from config import config
+from utils.config import config
+from .models import Entity, Relationship, Community
 
 # 设置页面配置
 st.set_page_config(

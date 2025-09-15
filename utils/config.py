@@ -121,7 +121,7 @@ class Config:
             'edge_width_multiplier': self.EDGE_WIDTH_MULTIPLIER
         }
     
-    def validate_config(self) -> bool:
+    def validate_config(self, skip_parquet_files: bool = False) -> bool:
         """验证配置是否有效"""
         errors = []
         
@@ -129,17 +129,18 @@ class Config:
         if not os.path.exists(self.DATA_PATH):
             errors.append(f"数据路径不存在: {self.DATA_PATH}")
         
-        # 检查必需的数据文件
-        required_files = [
-            self.ENTITIES_FILE,
-            self.RELATIONSHIPS_FILE,
-            self.COMMUNITIES_FILE
-        ]
-        
-        for file in required_files:
-            file_path = self.get_data_file_path(file)
-            if not os.path.exists(file_path):
-                errors.append(f"必需的数据文件不存在: {file_path}")
+        # 检查必需的数据文件（除非跳过Parquet文件检查）
+        if not skip_parquet_files:
+            required_files = [
+                self.ENTITIES_FILE,
+                self.RELATIONSHIPS_FILE,
+                self.COMMUNITIES_FILE
+            ]
+            
+            for file in required_files:
+                file_path = self.get_data_file_path(file)
+                if not os.path.exists(file_path):
+                    errors.append(f"必需的数据文件不存在: {file_path}")
         
         # 检查端口配置
         if not (1 <= self.STREAMLIT_PORT <= 65535):

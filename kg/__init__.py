@@ -4,8 +4,9 @@
 """
 
 from .importer import KnowledgeGraphImporter
+from .json_importer import JSONKnowledgeGraphImporter
 from .visualizer import KnowledgeGraphVisualizer
 from .models import Entity, Relationship, Community, KnowledgeGraph
 
 __version__ = "1.0.0"
-__all__ = ["KnowledgeGraphImporter", "KnowledgeGraphVisualizer", "Entity", "Relationship", "Community", "KnowledgeGraph"]
+__all__ = ["KnowledgeGraphImporter", "JSONKnowledgeGraphImporter", "KnowledgeGraphVisualizer", "Entity", "Relationship", "Community", "KnowledgeGraph"]

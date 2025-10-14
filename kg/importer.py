@@ -75,11 +75,11 @@ class KnowledgeGraphImporter:
         return entities_df, relationships_df, communities_df
     
     def create_entities(self, entities_df: pd.DataFrame):
-        """创建实体节点"""
+        """创建实体节点（动态标签 + 完整字段）"""
         logger.info("开始创建实体节点...")
         
         with self.driver.session(database=self.database) as session:
-            # 创建/更新实体节点（增量：MERGE + SET）
+            # 创建/更新实体节点（增量：MERGE + SET + 动态标签）
             for _, entity in entities_df.iterrows():
                 # 处理坐标数据
                 x = entity['x'] if not pd.isna(entity['x']) else 0.0
@@ -88,9 +88,19 @@ class KnowledgeGraphImporter:
                 # 处理text_unit_ids数组
                 text_unit_ids = entity['text_unit_ids'].tolist() if hasattr(entity['text_unit_ids'], 'tolist') else []
                 
-                query = """
-                MERGE (e:Entity {id: $id})
-                SET e += {
+                # 获取实体类型，用于动态标签（清理特殊字符）
+                entity_type = str(entity['type']).strip().replace(' ', '_').replace('-', '_')
+                # 确保标签名称合法（只包含字母、数字、下划线）
+                entity_type = ''.join(c if c.isalnum() or c == '_' else '_' for c in entity_type)
+                if not entity_type or entity_type[0].isdigit():
+                    entity_type = 'UnknownType'
+                
+                # 动态构建带有类型标签的Cypher查询
+                # 使用方案A：Entity + 动态类型标签
+                query = f"""
+                MERGE (e:Entity {{id: $id}})
+                SET e:{entity_type}
+                SET e += {{
                     human_readable_id: $human_readable_id,
                     title: $title,
                     type: $type,
@@ -100,7 +110,7 @@ class KnowledgeGraphImporter:
                     degree: $degree,
                     x: $x,
                     y: $y
-                }
+                }}
                 """
                 
                 session.run(query, {
@@ -116,10 +126,10 @@ class KnowledgeGraphImporter:
                     'y': float(y)
                 })
         
-        logger.info(f"成功创建 {len(entities_df)} 个实体节点")
+        logger.info(f"成功创建 {len(entities_df)} 个实体节点（动态标签）")
     
     def create_relationships(self, relationships_df: pd.DataFrame):
-        """创建关系边"""
+        """创建关系边（完整字段保存）"""
         logger.info("开始创建关系边...")
         
         with self.driver.session(database=self.database) as session:
@@ -133,6 +143,8 @@ class KnowledgeGraphImporter:
                 MERGE (source)-[r:RELATES_TO {id: $id}]->(target)
                 SET r += {
                     human_readable_id: $human_readable_id,
+                    source: $source,
+                    target: $target,
                     description: $description,
                     weight: $weight,
                     combined_degree: $combined_degree,
@@ -145,13 +157,15 @@ class KnowledgeGraphImporter:
                     'human_readable_id': int(rel['human_readable_id']),
                     'source_title': rel['source'],
                     'target_title': rel['target'],
+                    'source': rel['source'],
+                    'target': rel['target'],
                     'description': rel['description'],
                     'weight': float(rel['weight']),
                     'combined_degree': int(rel['combined_degree']),
                     'text_unit_ids': text_unit_ids
                 })
         
-        logger.info(f"成功创建 {len(relationships_df)} 个关系边")
+        logger.info(f"成功创建 {len(relationships_df)} 个关系边（完整字段）")
     
     def create_communities(self, communities_df: pd.DataFrame):
         """创建社区节点和关系"""
@@ -309,7 +323,7 @@ class KnowledgeGraphImporter:
         logger.info("缺失数据删除完成")
     
     def print_statistics(self):
-        """打印数据库统计信息"""
+        """打印数据库统计信息（含动态标签统计）"""
         with self.driver.session(database=self.database) as session:
             # 统计实体数量
             entity_count = session.run("MATCH (e:Entity) RETURN count(e) as count").single()["count"]
@@ -320,16 +334,29 @@ class KnowledgeGraphImporter:
             # 统计社区数量
             community_count = session.run("MATCH (c:Community) RETURN count(c) as count").single()["count"]
             
-            # 统计实体类型
+            # 统计实体类型（基于type属性）
             entity_types = session.run("MATCH (e:Entity) RETURN e.type as type, count(e) as count ORDER BY count DESC").data()
+            
+            # 统计实体标签分布（动态标签）
+            entity_labels = session.run("""
+                MATCH (e:Entity)
+                UNWIND labels(e) AS label
+                WITH label
+                WHERE label <> 'Entity'
+                RETURN label, count(*) as count
+                ORDER BY count DESC
+            """).data()
             
             logger.info("=== 数据库统计信息 ===")
             logger.info(f"实体总数: {entity_count}")
             logger.info(f"关系总数: {rel_count}")
             logger.info(f"社区总数: {community_count}")
-            logger.info("实体类型分布:")
+            logger.info("\n实体类型分布（type属性）:")
             for item in entity_types:
                 logger.info(f"  {item['type']}: {item['count']}")
+            logger.info("\n实体标签分布（Neo4j标签）:")
+            for item in entity_labels:
+                logger.info(f"  {item['label']}: {item['count']}")
 
 def confirm_full_rebuild():
     """确认全量重建操作"""

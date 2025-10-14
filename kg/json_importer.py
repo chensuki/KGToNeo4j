@@ -163,15 +163,24 @@ class JSONKnowledgeGraphImporter:
             self.entities[entity_id]['degree'] = degree
     
     def create_entities(self):
-        """创建实体节点"""
+        """创建实体节点（动态标签 + 完整字段）"""
         logger.info("开始创建实体节点...")
         
         with self.driver.session(database=self.database) as session:
             for entity_id, entity_data in self.entities.items():
-                # 使用MERGE确保唯一性
-                query = """
-                MERGE (e:Entity {id: $id})
-                SET e += {
+                # 获取实体类型，用于动态标签（清理特殊字符）
+                entity_type = str(entity_data['type']).strip().replace(' ', '_').replace('-', '_')
+                # 确保标签名称合法（只包含字母、数字、下划线）
+                entity_type = ''.join(c if c.isalnum() or c == '_' else '_' for c in entity_type)
+                if not entity_type or entity_type[0].isdigit():
+                    entity_type = 'UnknownType'
+                
+                # 动态构建带有类型标签的Cypher查询
+                # 使用方案A：Entity + 动态类型标签
+                query = f"""
+                MERGE (e:Entity {{id: $id}})
+                SET e:{entity_type}
+                SET e += {{
                     title: $title,
                     type: $type,
                     label: $label,
@@ -180,7 +189,7 @@ class JSONKnowledgeGraphImporter:
                     y: $y,
                     frequency: $frequency,
                     degree: $degree
-                }
+                }}
                 """
                 
                 session.run(query, 
@@ -195,7 +204,7 @@ class JSONKnowledgeGraphImporter:
                     degree=entity_data['degree']
                 )
         
-        logger.info(f"成功创建 {len(self.entities)} 个实体节点")
+        logger.info(f"成功创建 {len(self.entities)} 个实体节点（动态标签）")
     
     def create_relationships(self):
         """创建关系边"""
@@ -259,7 +268,7 @@ class JSONKnowledgeGraphImporter:
         logger.info("数据库已清空")
     
     def get_database_stats(self):
-        """获取数据库统计信息"""
+        """获取数据库统计信息（含动态标签统计）"""
         with self.driver.session(database=self.database) as session:
             # 实体统计
             entity_count = session.run("MATCH (e:Entity) RETURN count(e) as count").single()['count']
@@ -267,19 +276,32 @@ class JSONKnowledgeGraphImporter:
             # 关系统计
             rel_count = session.run("MATCH ()-[r:RELATES_TO]->() RETURN count(r) as count").single()['count']
             
-            # 实体类型分布
+            # 实体类型分布（基于type属性）
             type_dist = session.run("""
                 MATCH (e:Entity) 
                 RETURN e.type as type, count(e) as count 
                 ORDER BY count DESC
             """).data()
             
+            # 统计实体标签分布（动态标签）
+            entity_labels = session.run("""
+                MATCH (e:Entity)
+                UNWIND labels(e) AS label
+                WITH label
+                WHERE label <> 'Entity'
+                RETURN label, count(*) as count
+                ORDER BY count DESC
+            """).data()
+            
             logger.info("=== 数据库统计信息 ===")
             logger.info(f"实体总数: {entity_count}")
             logger.info(f"关系总数: {rel_count}")
-            logger.info("实体类型分布:")
+            logger.info("\n实体类型分布（type属性）:")
             for item in type_dist:
                 logger.info(f"  {item['type']}: {item['count']}")
+            logger.info("\n实体标签分布（Neo4j标签）:")
+            for item in entity_labels:
+                logger.info(f"  {item['label']}: {item['count']}")
     
     def import_json_data(self, json_file_path: str, clear_existing: bool = True):
         """导入JSON数据到Neo4j"""
@@ -352,8 +374,8 @@ def main():
     # 确认操作
     if not args.force and not args.no_clear:
         print("⚠️  这将清空数据库并重新导入数据！")
-        confirm = input("是否确认继续？(yes/no): ").lower()
-        if confirm != 'yes':
+        confirm = input("是否确认继续？(yes/no): ").strip().lower()
+        if confirm not in ('yes', 'y'):
             print("❌ 操作已取消")
             sys.exit(0)
     

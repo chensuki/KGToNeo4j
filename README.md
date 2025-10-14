@@ -1,10 +1,12 @@
 # 知识图谱Neo4j可视化系统
 
-一个基于Neo4j和Streamlit的知识图谱可视化系统，支持从parquet文件导入数据并提供交互式可视化界面。
+一个基于Neo4j和Streamlit的知识图谱可视化系统，支持从parquet和json文件导入数据并提供交互式可视化界面。
 
 ## 🚀 功能特性
 
-- **数据导入**: 支持从parquet文件导入实体、关系和社区数据到Neo4j
+- **数据导入**: 支持从parquet与json文件导入到Neo4j
+- **动态标签**: 根据实体类型自动创建Neo4j标签（如`:技术`、`:Person`等），提升查询性能
+- **完整字段保存**: 无损读取并保存parquet文件的所有字段信息
 - **交互式可视化**: 基于Plotly的网络图、统计图表等
 - **多维度分析**: 实体类型分布、度分布、社区分析等
 - **自定义查询**: 支持Cypher查询语言
@@ -17,25 +19,66 @@
 
 ### 实体数据 (entities.parquet)
 - `id`: 实体唯一标识
+- `human_readable_id`: 人类可读ID
 - `title`: 实体名称
-- `type`: 实体类型 (PERSON, GEO, ORG, EVENT等)
+- `type`: 实体类型 (技术, PERSON, GEO, ORG, EVENT等)
 - `description`: 实体描述
+- `text_unit_ids`: 文本单元ID列表
 - `frequency`: 出现频率
 - `degree`: 度数
 - `x`, `y`: 坐标信息
 
+**导入后的Neo4j节点结构**：
+- 节点标签：`:Entity` + `:${type}` (动态标签，如 `:Entity:技术`)
+- 所有字段作为节点属性完整保存
+
 ### 关系数据 (relationships.parquet)
-- `source`: 源实体
-- `target`: 目标实体
+- `id`: 关系唯一标识
+- `human_readable_id`: 人类可读ID
+- `source`: 源实体标题
+- `target`: 目标实体标题
 - `description`: 关系描述
 - `weight`: 关系权重
 - `combined_degree`: 组合度数
+- `text_unit_ids`: 文本单元ID列表
+
+**导入后的Neo4j关系结构**：
+- 关系类型：`:RELATES_TO`
+- 所有字段作为关系属性完整保存
 
 ### 社区数据 (communities.parquet)
-- `title`: 社区名称
-- `size`: 社区大小
-- `entity_ids`: 包含的实体ID列表
+- `id`: 社区唯一标识
+- `human_readable_id`: 人类可读ID
+- `community`: 社区编号
 - `level`: 社区层级
+- `parent`: 父社区编号
+- `children`: 子社区编号列表
+- `title`: 社区名称
+- `entity_ids`: 包含的实体ID列表
+- `relationship_ids`: 包含的关系ID列表
+- `text_unit_ids`: 文本单元ID列表
+- `period`: 时间段
+- `size`: 社区大小
+
+**导入后的Neo4j节点结构**：
+- 节点标签：`:Community`
+- 关系：`(Community)-[:CONTAINS]->(Entity)`
+
+### JSON图谱数据 (graph.json)
+- 结构: 数组，每个元素表示一条关系，包含以下字段：
+  - `start_node`: 起始节点对象 `{ label: string, properties: { name: string, "chunk id"?: string, schema_type?: string, ... } }`
+  - `relation`: 关系类型字符串，如 `has_attribute`, `participates_in` 等
+  - `end_node`: 结束节点对象，结构同 `start_node`
+- 示例：
+```json
+[
+  {
+    "start_node": {"label": "entity", "properties": {"name": "FC Barcelona", "chunk id": "0Tt5Y7Tm", "schema_type": "organization"}},
+    "relation": "has_attribute",
+    "end_node":   {"label": "attribute", "properties": {"name": "status: active", "chunk id": "0Tt5Y7Tm"}}
+  }
+]
+```
 
 ## 🛠️ 安装和配置
 
@@ -114,10 +157,10 @@ docker run -p 8501:8501 kg-visualizer
 
 ## 📖 使用说明
 
-### 1. 数据导入
+### 1. 数据导入（Parquet 与 JSON）
 
 ```bash
-# 使用主入口（推荐）
+# 使用主入口（推荐，Parquet）
 python main.py import
 
 # 检查配置
@@ -132,26 +175,43 @@ python main.py import --incremental
 # 不清空数据库，强制增量更新
 python main.py import --no-clear
 
-# 或者直接使用模块
+# 或者直接使用模块（Parquet）
 python -m kg.importer
+
+# 使用主入口（JSON）
+python main.py import-json your_graph.json
+
+# JSON 强制全量重建（跳过确认）
+python main.py import-json your_graph.json --force
+
+# JSON 指定数据库（覆盖配置中的 NEO4J_DATABASE）
+python main.py import-json your_graph.json --database first-test-db
 ```
 
 **导入模式说明**：
 - **全量重建模式**（默认）：清空数据库后重新导入所有数据
 - **增量更新模式**：有则更新，无则新增，保留现有数据
-- **确认机制**：全量重建时会要求用户确认，避免意外删除数据
+- **确认机制**：全量重建时会要求用户确认，避免意外删除数据。确认输入支持 `yes` 或 `y`（大小写均可）。也可使用 `--force` 跳过确认。
 
-**命令行参数**：
+**命令行参数（Parquet导入）**：
 - `--force, -f`：强制全量重建，跳过确认提示
 - `--incremental, -i`：强制增量更新模式
 - `--no-clear`：不清空数据库，强制增量更新
+
+**命令行参数（JSON导入）**：
+- `--force, -f`：强制全量重建，跳过确认提示
+- `--no-clear`：不清空数据库
+- `--uri`：覆盖 Neo4j 连接 URI
+- `--user`：覆盖 Neo4j 用户名
+- `--password`：覆盖 Neo4j 密码
+- `--database`：覆盖 Neo4j 数据库名
 
 导入过程包括：
 - 验证配置参数
 - 用户确认（全量重建模式）
 - 清空现有数据（全量重建模式）
-- 创建/更新实体节点
-- 创建/更新关系边
+- 创建/更新实体节点（**自动添加动态标签**）
+- 创建/更新关系边（**完整字段保存**）
 - 创建/更新社区节点
 - 建立索引和约束
 
@@ -187,6 +247,41 @@ streamlit run web/app.py
 - 实时查询结果展示
 - 查询历史记录
 
+**常用查询示例**：
+
+基础查询：
+```cypher
+# 查看所有节点
+MATCH (n) RETURN n LIMIT 25
+
+# 查看实体节点
+MATCH (e:Entity) RETURN e LIMIT 10
+
+# 查看关系
+MATCH (a)-[r:RELATES_TO]->(b) RETURN a, r, b LIMIT 10
+```
+
+**利用动态标签的高效查询**：
+```cypher
+# 查询特定类型的实体（使用动态标签，性能更优）
+MATCH (e:技术) RETURN e LIMIT 10
+
+# 查询两个特定类型实体之间的关系
+MATCH (p:Person)-[r:RELATES_TO]->(o:Organization) 
+RETURN p, r, o LIMIT 20
+
+# 查看所有标签分布
+CALL db.labels()
+
+# 统计各类型实体数量（基于动态标签）
+MATCH (e:Entity)
+UNWIND labels(e) AS label
+WITH label
+WHERE label <> 'Entity'
+RETURN label, count(*) as count
+ORDER BY count DESC
+```
+
 ## 🔧 配置选项
 
 ### 配置文件管理
@@ -199,6 +294,14 @@ streamlit run web/app.py
    export NEO4J_PASSWORD=your_password
    export DATA_PATH=/path/to/your/data
    ```
+
+说明：
+- JSON 导入会基于 `DATA_PATH` 进行智能路径搜索。当传入相对路径时，系统会依次在以下位置查找：
+  - `${DATA_PATH}/<文件>`
+  - `${DATA_PATH}/graphs/<文件>`
+  - `${DATA_PATH}/json/<文件>`
+  - `${DATA_PATH}/data/<文件>`
+  若需跳过 Parquet 文件的存在性校验（仅 JSON 导入相关），系统已自动处理。
 
 2. **.env文件**
    ```bash
@@ -240,6 +343,7 @@ KGToNeo4j/
 ├── kg/                          # 核心知识图谱包
 │   ├── __init__.py
 │   ├── importer.py              # 数据导入模块
+│   ├── json_importer.py         # JSON 数据导入模块
 │   ├── visualizer.py            # 可视化模块
 │   └── models.py                # 数据模型定义
 ├── utils/                       # 工具包
